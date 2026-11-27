@@ -56,7 +56,7 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .big.main{background:var(--ochre);border-color:var(--ochre);color:#2a1609}.big.main span{color:#4a2c12}
 .link{background:none;border:0;color:var(--ochre);text-decoration:underline;padding:0;margin-top:12px}
 .tl{display:flex;flex-wrap:wrap;gap:0 22px}
-.code{font:800 clamp(48px,8vw,92px)/1 Cinzel,Georgia,serif;letter-spacing:.08em;color:var(--ochre);margin:4px 0 6px}
+.code{font:800 clamp(40px,6.5vw,80px)/1 Cinzel,Georgia,serif;letter-spacing:.08em;color:var(--ochre);margin:4px 0 6px}
 .url{font-weight:600;color:#fff3e2;overflow-wrap:anywhere}
 input.codein{font:800 40px/1 Signika,system-ui,sans-serif;width:100%;max-width:240px;text-align:center;letter-spacing:.3em;padding:8px 12px;border-radius:8px;border:2px solid var(--ochre);background:#120b09;color:#fff3e2;margin-top:10px}
 .names{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;max-height:200px;overflow:auto;padding:3px;margin-top:6px}
@@ -140,6 +140,8 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
       <p class="url" id="hUrl"></p>
       <p class="small" id="hN">Noch niemand dabei.</p>
       <div class="chips" id="hChips"></div>
+      <div class="grp"><span>Du</span><div class="seg" id="optPlay"><button data-v="1">Selbst mitfahren (als Caesar)</button><button data-v="0">Nur leiten</button></div></div>
+      <div class="grp" id="hTeamRow"><span>Dein Team</span><div class="seg" id="optTeam3"></div></div>
       <div class="grp"><span>Runden</span><div class="seg" id="optLaps2"><button data-v="1">1 Runde</button><button data-v="2">2 Runden</button><button data-v="3">3 Runden</button></div></div>
       <button class="go" id="hStart" disabled>Rennen starten</button>
       <div class="tl"><button class="link" id="hClose">Raum schliessen</button><button class="link" id="hLock2">Spiel für alle sperren</button></div>
@@ -219,8 +221,8 @@ function rng(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Ma
 const ell=(c,x,y,rx,ry)=>{c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU)};
 function caps(c,x,y,hx,r){c.beginPath();c.moveTo(x-hx,y-r);c.lineTo(x+hx,y-r);c.arc(x+hx,y,r,-Math.PI/2,Math.PI/2);c.lineTo(x-hx,y+r);c.arc(x-hx,y,r,Math.PI/2,Math.PI*1.5);c.closePath()}
 
-const set={team:0,laps:2,ai:1,name:''};
-try{const s=JSON.parse(store('wagenrennen2-set')||'{}');if([0,1,2,3].includes(s.team))set.team=s.team;if([1,2,3].includes(s.laps))set.laps=s.laps;if([0,1,2].includes(s.ai))set.ai=s.ai;if(NAMES.includes(s.name))set.name=s.name}catch(e){}
+const set={team:0,laps:2,ai:1,name:'',hostPlays:1};
+try{const s=JSON.parse(store('wagenrennen2-set')||'{}');if([0,1,2,3].includes(s.team))set.team=s.team;if([1,2,3].includes(s.laps))set.laps=s.laps;if([0,1,2].includes(s.ai))set.ai=s.ai;if(NAMES.includes(s.name))set.name=s.name;if([0,1].includes(s.hostPlays))set.hostPlays=s.hostPlays}catch(e){}
 const saveSet=()=>store('wagenrennen2-set',JSON.stringify(set));
 
 const G={mode:'home',st:'menu',cars:[],me:null,t:0,t0:0,cd:0,lastC:0,laps:3,fin:0,flash:'',ft:0,eggs:0,endT:0,auto:false,cam:{x:0,y:0,z:.4},paused:0};
@@ -545,19 +547,25 @@ async function hostCreate(){
   ON.room.watchState(remAdd,remDel);net.conn(v=>{ON.conn=v});
   G.mode='host';G.st='lobby';G.cars=[];G.me=null;G.eggs=0;clearMarks();
   $('hCode').textContent=code;$('hUrl').textContent=location.origin+location.pathname+(LOCAL?'#lokal':'');
-  hostLobbyUi();show('hostL')}
+  ON.id='';syncHostPlayer();hostLobbyUi();show('hostL')}
+function syncHostPlayer(){
+  $('hTeamRow').hidden=!set.hostPlays;if(G.mode!=='host'||!ON.room||G.st!=='lobby')return;saveSet();
+  if(set.hostPlays){if(!ON.id)ON.id='w'+Math.random().toString(36).slice(2,10);ON.name='Caesar';ON.team=set.team;ON.room.setProf(ON.id,{n:'Caesar',t:ON.team,j:ON.net.ts()})}
+  else if(ON.id){ON.room.leave(ON.id);ON.id=''}}
 function hostLobbyUi(){const l=profList();$('hN').textContent=l.length?(l.length===1?'1 Wagenlenker ist dabei:':l.length+' Wagenlenker sind dabei:'):'Noch niemand dabei.';chipsInto($('hChips'),l);$('hStart').disabled=!l.length||G.mode!=='host'}
 function hostStart(){
   const ids=profList().map(p=>p.id);for(let i=ids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}ids.length=Math.min(ids.length,40);if(!ids.length)return;saveSet();snd('init');
   ON.race=num(ON.host&&ON.host.race)+1;ON.firstFin=0;
   ON.host={st:'count',laps:set.laps,race:ON.race,at:Date.now()+ON.net.offset()+4500,order:ids};ON.room.setHost(ON.host);
   G.laps=set.laps;G.t0=ON.host.at-ON.net.offset();G.st='count';G.lastC=0;G.eggs=0;G.t=0;clearMarks();parts.length=0;
-  show(null);$('board').hidden=false;$('endBtn').hidden=false}
+  const slot=ON.id?ids.indexOf(ON.id):-1;
+  if(slot>=0){G.me=mkCar(slot,ON.team);G.cars=[G.me];G.fin=0;ON.inRace=true;ON.sendT=0;$('touch').hidden=!coarse}else{G.me=null;G.cars=[];ON.inRace=false}
+  show(null);$('board').hidden=false;$('endBtn').hidden=false;if(document.activeElement)document.activeElement.blur()}
 function hostEnd(){
   if(G.mode!=='host'||!(G.st==='race'||G.st==='count'))return;
   const ord=onlineOrder();ON.host={...ON.host,st:'end',res:ord.map(o=>({i:o.id,n:o.n,t:o.t,m:o.done?+o.m.toFixed(2):0}))};ON.room.setHost(ON.host);
-  G.st='result';$('endBtn').hidden=true;showOnlineResult(ON.host)}
-function hostNext(){ON.host={st:'lobby',laps:set.laps,race:ON.race};ON.room.setHost(ON.host);G.st='lobby';$('board').hidden=true;hostLobbyUi();show('hostL')}
+  G.st='result';$('endBtn').hidden=true;$('touch').hidden=true;showOnlineResult(ON.host);setTimeout(()=>{if(G.mode==='host')ON.inRace=false},2500)}
+function hostNext(){ON.host={st:'lobby',laps:set.laps,race:ON.race};ON.room.setHost(ON.host);G.st='lobby';G.me=null;G.cars=[];ON.inRace=false;$('touch').hidden=true;$('board').hidden=true;hostLobbyUi();show('hostL')}
 
 /* Mitfahren */
 let joinRoom=null;
@@ -641,22 +649,22 @@ function update(dt){
   if(G.st==='race'||G.st==='done')G.t=Math.max(0,(now-G.t0)/1000);
   if(G.mode==='solo'&&G.st==='done'){G.endT-=dt;if(G.endT<=0)soloResult()}
   G.ft-=dt;
-  const moving=G.mode==='home'||((G.st==='race'||G.st==='done'||G.st==='result')&&(G.mode==='solo'||G.mode==='online'));
+  const moving=G.mode==='home'||((G.st==='race'||G.st==='done'||G.st==='result')&&(G.mode==='solo'||G.mode==='online'||G.mode==='host'));
   if(moving){
     for(const c of G.cars){if(c===G.me&&!G.auto)drive(c,c.done||G.st==='result'?{}:inp,dt);else ai(c,dt)}
     for(let i=0;i<G.cars.length;i++)for(let j=i+1;j<G.cars.length;j++)bump(G.cars[i],G.cars[j],true);
-    if(G.mode==='online'&&G.me)for(const r of ON.rem.values())if(remVisible(r))bump(G.me,r,false);
+    if((G.mode==='online'||G.mode==='host')&&G.me)for(const r of ON.rem.values())if(remVisible(r))bump(G.me,r,false);
     for(const c of G.cars){surface(c,dt);progress(c);marks(c)}}
   for(const r of ON.rem.values())if(remVisible(r)){interp(r,dt);marks(r)}
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.l-=dt;p.r+=18*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.l<=0)parts.splice(i,1)}
-  if(G.mode==='online'&&G.me&&ON.inRace){ON.sendT-=dt;if(ON.sendT<=0){ON.sendT=G.st==='count'?.5:G.me.done?.5:.16;sendMe()}}
+  if((G.mode==='online'||G.mode==='host')&&G.me&&ON.inRace){ON.sendT-=dt;if(ON.sendT<=0){ON.sendT=G.st==='count'?.5:G.me.done?.5:.16;sendMe()}}
   if(G.mode==='host'&&(G.st==='race'||G.st==='count')){const ord=onlineOrder();G.eggs=Math.min(G.laps,Math.max(0,...ord.map(o=>o.l)));
     const fin=ord.filter(o=>o.done).length;if(fin&&!ON.firstFin)ON.firstFin=now;
     if(G.st==='race'&&(!ord.length||fin===ord.length||(ON.firstFin&&now-ON.firstFin>60000)))hostEnd()}
   audioFrame(dt);camUpdate(dt)}
 function camUpdate(dt){
   const fit=Math.min(cw/WW,ch/WH);let tx=WMX+WW/2,ty=WMY+WH/2,tz=fit;
-  const me=G.me,follow=me&&(G.mode==='solo'||G.mode==='online')&&G.st!=='lobby';
+  const me=G.me,follow=me&&(G.mode==='solo'||G.mode==='online'||G.mode==='host')&&G.st!=='lobby';
   if(follow){tz=Math.max(.55,Math.min(1.3,cw/1050));tx=me.x+Math.cos(me.a)*me.v*.35;ty=me.y+Math.sin(me.a)*me.v*.35}
   const c=G.cam;if(!c.init&&cw){c.x=tx;c.y=ty;c.z=tz;c.init=1}
   const k=Math.min(1,dt*4),kz=Math.min(1,dt*2.5);c.x+=(tx-c.x)*k;c.y+=(ty-c.y)*k;c.z+=(tz-c.z)*kz;G.follow=follow}
@@ -732,7 +740,9 @@ function hud(){
     if(G.me&&(G.st==='count'||G.st==='race'||G.st==='result')){const ord=onlineOrder(),pl=ord.findIndex(o=>o.id===ON.id)+1;
       setHud(c,[ON.name+': ',G.me.done?'im Ziel':`Runde ${Math.min(G.laps,G.me.lp+1)}/${G.laps}`,' · ',`Platz ${pl||'–'}/${ord.length}`],off)}
     else setHud(c,[ON.name+': ',G.st==='spect'?'schaut zu':'wartet auf den Start'],off)}
-  else if(G.mode==='host'){const n=profList().length;setHud('',['Rennleitung · Code ',ON.code,' · ',n+' dabei'],off);
+  else if(G.mode==='host'){const n=profList().length;
+    if(G.me&&(G.st==='count'||G.st==='race'||G.st==='result')){const ord=onlineOrder(),pl=ord.findIndex(o=>o.id===ON.id)+1;setHud(TEAMS[ON.team].c,['Code ',ON.code,' · Du: ',G.me.done?'im Ziel':`Runde ${Math.min(G.laps,G.me.lp+1)}/${G.laps}`,' · ',`Platz ${pl||'–'}/${ord.length}`],off)}
+    else setHud('',['Rennleitung · Code ',ON.code,' · ',n+' dabei'],off);
     if(!$('board').hidden&&performance.now()-boardT>250){boardT=performance.now();const ol=$('boardL');ol.replaceChildren();
       onlineOrder().slice(0,14).forEach((o,i)=>{const li=document.createElement('li'),b=document.createElement('b'),d=document.createElement('span'),nm=document.createElement('span'),t=document.createElement('span');
         b.textContent=(i+1)+'.';d.className='dot';d.style.background=TEAMS[o.t].c;nm.textContent=o.n;t.className='t';t.textContent=o.done?fmt(o.m):`Runde ${Math.min(G.laps,o.l+1)}`;li.append(b,d,nm,t);ol.append(li)})}}}
@@ -823,11 +833,11 @@ const coarse=matchMedia('(pointer:coarse)').matches;
 function seg(id,key,after){const el=$(id),sync=()=>{for(const b of el.querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.dataset.v===set[key]))};
   el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;set[key]=+b.dataset.v;syncAll();if(after)after()});return sync}
 const teamHtml=TEAMS.map((t,i)=>`<button data-v="${i}"><span class="dot" style="background:${t.c}"></span>${t.n}</button>`).join('');
-$('optTeam').innerHTML=teamHtml;$('optTeam2').innerHTML=teamHtml;
-const syncs=[seg('optTeam','team'),seg('optTeam2','team'),seg('optLaps','laps',showBest),seg('optLaps2','laps',showBest),seg('optAi','ai')];
+$('optTeam').innerHTML=teamHtml;$('optTeam3').innerHTML=teamHtml;$('optTeam2').innerHTML=teamHtml;
+const syncs=[seg('optPlay','hostPlays',syncHostPlayer),seg('optTeam3','team',syncHostPlayer),seg('optTeam','team'),seg('optTeam2','team'),seg('optLaps','laps',showBest),seg('optLaps2','laps',showBest),seg('optAi','ai')];
 function syncAll(){syncs.forEach(f=>f())}syncAll();
 $('hJoin').onclick=()=>{$('err1').textContent='';const m=location.hash.match(/(\d{4})/);if(m&&!$('codeIn').value)$('codeIn').value=m[1];show('join1')};
-$('hSolo').onclick=()=>show('solo');$('hHost').onclick=hostCreate;
+$('hSolo').onclick=()=>show('solo');$('hHost').onclick=()=>openHost();
 $('f1').onsubmit=joinCheck;$('b1').onclick=()=>show('home');$('b2').onclick=()=>{if(joinRoom){joinRoom.close();joinRoom=null}show('join1')};$('b3').onclick=()=>show('home');
 $('go2').onclick=joinGo;$('leave1').onclick=toHome;$('soloGo').onclick=startSolo;
 $('hStart').onclick=hostStart;$('hClose').onclick=toHome;$('endBtn').onclick=hostEnd;
@@ -864,8 +874,10 @@ function applyLock(v){LOCKED=v;
 function askPin(v,err){pinAction=v;$('pinErr').textContent=err||'';$('pinIn').value='';show('pin')}
 async function setLock(v){const pin=store('wagenrennen-pin');if(!pin){askPin(v);return}
   try{const net=await getNet();await net.setLock(v,pin)}catch(e){if(e&&e.message==='setup'){netError(e);return}store('wagenrennen-pin','');askPin(v,'Die gespeicherte PIN stimmt nicht mehr.')}}
+async function openHost(){if(LOCAL){hostCreate();return}const pin=store('wagenrennen-pin');if(!pin){askPin('host');return}
+  try{const net=await getNet();await net.setLock(LOCKED,pin);hostCreate()}catch(e){if(e&&e.message==='setup'){netError(e);return}store('wagenrennen-pin','');askPin('host','Die gespeicherte PIN stimmt nicht mehr.')}}
 $('f2').onsubmit=async e=>{e.preventDefault();const pin=$('pinIn').value.trim();if(!pin)return;
-  try{const net=await getNet();await net.setLock(pinAction,pin);store('wagenrennen-pin',pin);$('pin').hidden=true;if(LOCKED)applyLock(true);else show('home')}
+  try{const net=await getNet();if(pinAction==='host'){await net.setLock(LOCKED,pin);store('wagenrennen-pin',pin);hostCreate();return}await net.setLock(pinAction,pin);store('wagenrennen-pin',pin);$('pin').hidden=true;if(LOCKED)applyLock(true);else show('home')}
   catch(err){$('pinErr').textContent=err&&err.message==='setup'?'Das Klassenrennen ist nicht eingerichtet.':'Die PIN stimmt nicht.'}};
 $('pinBack').onclick=()=>show(LOCKED?'locked':'home');
 $('hLock').onclick=()=>setLock(true);$('hLock2').onclick=()=>setLock(true);$('unlockBtn').onclick=()=>setLock(false);$('pinLink').onclick=()=>askPin(false);
@@ -873,7 +885,7 @@ if(CFG||LOCAL)getNet().then(n=>n.watchLock(applyLock)).catch(()=>{});
 initWorld();if(document.fonts)document.fonts.ready.then(()=>{drawOverview();miniCv=null;tiles.clear()});
 newDemo();showBest();
 if(/^#\d{4}$/.test(location.hash)){$('codeIn').value=location.hash.slice(1)}
-if(location.hash==='#rennleitung')setTimeout(hostCreate,300);
+if(location.hash==='#rennleitung')setTimeout(openHost,300);
 let last=performance.now();
 let slowT=0;
 function frame(now){const raw=(now-last)/1000,dt=Math.min(.033,raw);last=now;
