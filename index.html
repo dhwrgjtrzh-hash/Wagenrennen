@@ -55,6 +55,7 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .big b{font-size:20px}.big span{font-weight:400;color:#e2cdb9;font-size:15px}
 .big.main{background:var(--ochre);border-color:var(--ochre);color:#2a1609}.big.main span{color:#4a2c12}
 .link{background:none;border:0;color:var(--ochre);text-decoration:underline;padding:0;margin-top:12px}
+.tl{display:flex;flex-wrap:wrap;gap:0 22px}
 .code{font:800 clamp(48px,8vw,92px)/1 Cinzel,Georgia,serif;letter-spacing:.08em;color:var(--ochre);margin:4px 0 6px}
 .url{font-weight:600;color:#fff3e2;overflow-wrap:anywhere}
 input.codein{font:800 40px/1 Signika,system-ui,sans-serif;width:100%;max-width:240px;text-align:center;letter-spacing:.3em;padding:8px 12px;border-radius:8px;border:2px solid var(--ochre);background:#120b09;color:#fff3e2;margin-top:10px}
@@ -102,7 +103,7 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
         <button class="big main" id="hJoin"><b>Klassenrennen</b><span>Mit dem Code der Lehrperson gegen die ganze Klasse fahren</span></button>
         <button class="big" id="hSolo"><b>Alleine üben</b><span>Gegen drei Computer-Gespanne</span></button>
       </div>
-      <button class="link" id="hHost">Rennleitung für Lehrpersonen</button>
+      <div class="tl"><button class="link" id="hHost">Rennleitung für Lehrpersonen</button><button class="link" id="hLock">Spiel für alle sperren</button></div>
     </div></div>
 
     <div class="ov" id="join1" hidden><div class="card">
@@ -141,7 +142,7 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
       <div class="chips" id="hChips"></div>
       <div class="grp"><span>Runden</span><div class="seg" id="optLaps2"><button data-v="1">1 Runde</button><button data-v="2">2 Runden</button><button data-v="3">3 Runden</button></div></div>
       <button class="go" id="hStart" disabled>Rennen starten</button>
-      <button class="link" id="hClose">Raum schliessen</button>
+      <div class="tl"><button class="link" id="hClose">Raum schliessen</button><button class="link" id="hLock2">Spiel für alle sperren</button></div>
     </div></div>
 
     <div class="ov" id="solo" hidden><div class="card">
@@ -165,6 +166,19 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
       <div class="row"><button id="resume">Weiterfahren</button><button id="quit">Zum Menü</button></div>
     </div></div>
 
+    <div class="ov" id="locked" hidden><div class="card">
+      <h2>Die Rennbahn ist geschlossen</h2>
+      <p>Das Wagenrennen ist gerade gesperrt. Deine Lehrperson gibt es wieder frei.</p>
+      <button class="go" id="unlockBtn" hidden>Für alle freigeben</button>
+      <button class="link" id="pinLink">Lehrperson: freigeben</button>
+    </div></div>
+    <div class="ov" id="pin" hidden><div class="card"><form id="f2">
+      <h2>Lehrer-PIN</h2>
+      <p>Gib die PIN ein. Dieses Gerät merkt sie sich, danach reicht ein Klick.</p>
+      <input class="codein" id="pinIn" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="Lehrer-PIN">
+      <p class="err" id="pinErr"></p>
+      <div class="row"><button type="button" id="pinBack">Abbrechen</button><button type="submit" style="background:var(--ochre);color:#2a1609;border-color:var(--ochre)">OK</button></div>
+    </form></div></div>
     <div class="ov" id="msg" hidden><div class="card">
       <h2 id="msgH"></h2><p id="msgP"></p>
       <div class="row"><button id="msgOk">OK</button></div>
@@ -212,7 +226,7 @@ const saveSet=()=>store('wagenrennen2-set',JSON.stringify(set));
 const G={mode:'home',st:'menu',cars:[],me:null,t:0,t0:0,cd:0,lastC:0,laps:3,fin:0,flash:'',ft:0,eggs:0,endT:0,auto:false,cam:{x:0,y:0,z:.4},paused:0};
 const ON={net:null,room:null,code:'',id:'',name:'',team:0,host:null,prof:{},rem:new Map(),race:0,inRace:false,sendT:0,firstFin:0,shown:-1,conn:true};
 
-const parts=[],inp={};
+const parts=[],inp={};let LOCKED=false;
 
 /* ---------- Zeichenflächen ---------- */
 const cv=$('cv'),ctx=cv.getContext('2d'),ov=document.createElement('canvas'),octx=ov.getContext('2d'),tr=document.createElement('canvas'),tctx=tr.getContext('2d');
@@ -457,7 +471,7 @@ function fillRes(list){const ol=$('resL');ol.replaceChildren();list.forEach((r,i
   const n=document.createElement('span');n.textContent=r.n;const t=document.createElement('span');t.className='t';t.textContent=r.m?fmt(r.m):(r.live?'noch unterwegs':'nicht im Ziel');
   li.append(b,d,n,t);ol.append(li)})}
 function setRow(btns){const row=$('resRow');row.replaceChildren();btns.forEach(([t,fn,focus])=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;row.append(b);if(focus)setTimeout(()=>b.focus(),0)})}
-function toHome(){if(joinRoom){joinRoom.close();joinRoom=null}closeOnline();for(const id of['board','endBtn','touch','menuBtn'])$(id).hidden=true;newDemo();show('home');showBest()}
+function toHome(){if(joinRoom){joinRoom.close();joinRoom=null}closeOnline();for(const id of['board','endBtn','touch','menuBtn'])$(id).hidden=true;newDemo();show(LOCKED?'locked':'home');showBest()}
 function showMsg(h,p){$('msgH').textContent=h;$('msgP').textContent=p;show('msg')}
 function pause(on){if(G.mode!=='solo')return;
   if(on&&(G.st==='race'||G.st==='count')){G.pst=G.st;G.st='pause';G.paused=Date.now();show('pause');$('touch').hidden=true;for(const k in inp)inp[k]=false}
@@ -484,6 +498,7 @@ function fbNet(cfg){
   firebase.initializeApp(cfg);const db=firebase.database();let off=0;
   db.ref('.info/serverTimeOffset').on('value',s=>{off=num(s.val())});
   return{offset:()=>off,ts:()=>firebase.database.ServerValue.TIMESTAMP,conn:cb=>db.ref('.info/connected').on('value',s=>cb(!!s.val())),
+    watchLock:cb=>db.ref('control/locked').on('value',s=>cb(s.val()===true),()=>cb(false)),setLock:(v,pin)=>db.ref('control').set({locked:!!v,auth:String(pin)}),
     room(code){const r=db.ref('rooms/'+code),refs=[],L=(ref,ev,fn)=>{ref.on(ev,fn,()=>{});refs.push([ref,ev,fn])};
       return{exists:()=>r.child('host').get().then(s=>s.exists()),setHost:o=>r.child('host').set(o),watchHost:cb=>L(r.child('host'),'value',s=>cb(s.val())),
         autoRemoveRoom:()=>r.onDisconnect().remove(),
@@ -501,7 +516,9 @@ function localNet(){
   bc.postMessage({hello:1});
   addEventListener('pagehide',()=>{for(const pre of disc)for(const p of[...S.keys()])if(p.startsWith(pre))bc.postMessage({p,v:null})});
   const sub=(pre,fn)=>{const s={pre,fn};subs.add(s);return()=>subs.delete(s)};
-  return{offset:()=>0,ts:()=>Date.now(),conn:cb=>cb(true),room(code){const R=code+'/',offs=[];return{
+  return{offset:()=>0,ts:()=>Date.now(),conn:cb=>cb(true),
+    watchLock:cb=>{sub('control/locked',(p,v)=>cb(v===true));setTimeout(()=>cb(S.get('control/locked')===true))},setLock:(v,pin)=>{put('control/locked',!!v);return Promise.resolve()},
+    room(code){const R=code+'/',offs=[];return{
     exists:()=>new Promise(r=>setTimeout(()=>r(S.has(R+'host')),400)),setHost:o=>put(R+'host',o),
     watchHost:cb=>{offs.push(sub(R+'host',(p,v)=>cb(v)));setTimeout(()=>cb(S.get(R+'host')??null))},autoRemoveRoom:()=>disc.add(R),
     setProf:(id,o)=>{disc.add(R+'p/'+id);disc.add(R+'s/'+id);put(R+'p/'+id,o)},
@@ -800,7 +817,7 @@ const sndBtn=()=>{$('snd').textContent=sound?'Ton an':'Ton aus';$('snd').setAttr
   $('musH').querySelector('span').textContent=music&&sound?'Musik an':'Musik aus';$('musH').setAttribute('aria-pressed',String(music&&sound));$('musH').disabled=!sound};
 
 /* ---------- Bedienung ---------- */
-const OVS=['home','join1','join2','wait','hostL','solo','result','pause','msg'];
+const OVS=['home','join1','join2','wait','hostL','solo','result','pause','msg','locked','pin'];
 function show(id){for(const o of OVS)$(o).hidden=o!==id;const f=id&&$(id).querySelector('input,.go:not(:disabled)');if(f&&!coarse)setTimeout(()=>f.focus(),30)}
 const coarse=matchMedia('(pointer:coarse)').matches;
 function seg(id,key,after){const el=$(id),sync=()=>{for(const b of el.querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.dataset.v===set[key]))};
@@ -837,7 +854,22 @@ for(const b of $('touch').querySelectorAll('button')){const k=b.dataset.k,off=()
   b.addEventListener('pointerdown',e=>{e.preventDefault();inp[k]=true;try{b.setPointerCapture(e.pointerId)}catch(_){}});
   for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,off);b.addEventListener('contextmenu',e=>e.preventDefault())}
 
-if(!CFG&&!LOCAL){$('hJoin').hidden=true;$('hHost').hidden=true;$('hSolo').classList.add('main')}
+if(!CFG&&!LOCAL){$('hJoin').hidden=true;$('hHost').hidden=true;$('hLock').hidden=true;$('hSolo').classList.add('main')}
+/* Sperre für alle (Lehrperson, mit PIN) */
+let pinAction=true;
+function applyLock(v){LOCKED=v;
+  if(v){if(joinRoom){joinRoom.close();joinRoom=null}if(G.mode!=='home'){closeOnline();for(const id of['board','endBtn','touch','menuBtn'])$(id).hidden=true;newDemo()}
+    const hasPin=!!store('wagenrennen-pin');$('unlockBtn').hidden=!hasPin;$('pinLink').hidden=hasPin;if($('pin').hidden)show('locked')}
+  else if(!$('locked').hidden)toHome()}
+function askPin(v,err){pinAction=v;$('pinErr').textContent=err||'';$('pinIn').value='';show('pin')}
+async function setLock(v){const pin=store('wagenrennen-pin');if(!pin){askPin(v);return}
+  try{const net=await getNet();await net.setLock(v,pin)}catch(e){if(e&&e.message==='setup'){netError(e);return}store('wagenrennen-pin','');askPin(v,'Die gespeicherte PIN stimmt nicht mehr.')}}
+$('f2').onsubmit=async e=>{e.preventDefault();const pin=$('pinIn').value.trim();if(!pin)return;
+  try{const net=await getNet();await net.setLock(pinAction,pin);store('wagenrennen-pin',pin);$('pin').hidden=true;if(LOCKED)applyLock(true);else show('home')}
+  catch(err){$('pinErr').textContent=err&&err.message==='setup'?'Das Klassenrennen ist nicht eingerichtet.':'Die PIN stimmt nicht.'}};
+$('pinBack').onclick=()=>show(LOCKED?'locked':'home');
+$('hLock').onclick=()=>setLock(true);$('hLock2').onclick=()=>setLock(true);$('unlockBtn').onclick=()=>setLock(false);$('pinLink').onclick=()=>askPin(false);
+if(CFG||LOCAL)getNet().then(n=>n.watchLock(applyLock)).catch(()=>{});
 initWorld();if(document.fonts)document.fonts.ready.then(()=>{drawOverview();miniCv=null;tiles.clear()});
 newDemo();showBest();
 if(/^#\d{4}$/.test(location.hash)){$('codeIn').value=location.hash.slice(1)}
