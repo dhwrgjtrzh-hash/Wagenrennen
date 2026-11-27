@@ -841,6 +841,7 @@ if(!CFG&&!LOCAL){$('hJoin').hidden=true;$('hHost').hidden=true;$('hSolo').classL
 initWorld();if(document.fonts)document.fonts.ready.then(()=>{drawOverview();miniCv=null;tiles.clear()});
 newDemo();showBest();
 if(/^#\d{4}$/.test(location.hash)){$('codeIn').value=location.hash.slice(1)}
+if(location.hash==='#rennleitung')setTimeout(hostCreate,300);
 let last=performance.now();
 let slowT=0;
 function frame(now){const raw=(now-last)/1000,dt=Math.min(.033,raw);last=now;
