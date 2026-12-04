@@ -132,6 +132,20 @@ input.namein.sm{font-size:17px;padding:6px 10px}
 .hcode b{font:800 38px/1 Cinzel,Georgia,serif;color:var(--ochre);letter-spacing:.06em}
 .big:disabled{opacity:.6}
 @media(max-width:600px){.fields{grid-template-columns:minmax(0,1fr)}}
+/* Ewige Bestenliste */
+.res .pb{flex:none;font-size:12px;line-height:1;background:var(--ochre);color:#2a1609;border-radius:999px;padding:4px 8px;font-weight:600}
+.ewseg{margin-top:12px}
+.ew li .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ew li .dt{flex:none;font-size:13px;color:#b89e8a;font-weight:400}
+.ew li b{min-width:2.2em}
+.ew li:nth-child(1) b{color:#eab045}.ew li:nth-child(2) b{color:#d9d4cc}.ew li:nth-child(3) b{color:#d08a4e}
+.ew .x{flex:none;min-height:28px;height:28px;padding:0 9px;font-size:13px;border-radius:6px;background:none;border-color:#4a372d}
+.ew .x[data-armed]{background:#c9442f;border-color:#c9442f;color:#fff}
+.ew .empty{justify-content:center;color:#cfb6a3;font-size:15px;border-bottom:0}
+.link.warn[data-armed]{color:#ffb4a0}
+.ztop{margin:0;padding:0;list-style:none;font-size:14px}
+.ztop li{display:flex;gap:8px;padding:3px 0;border-bottom:1px solid #33241d}.ztop .t{margin-left:auto;font-variant-numeric:tabular-nums;color:#ecdac8}
+.ztop .empty{color:#cfb6a3;border-bottom:0}
 </style>
 <script src="config.js"></script>
 </head>
@@ -154,7 +168,17 @@ input.namein.sm{font-size:17px;padding:6px 10px}
         <button class="big main" id="hJoin"><b>Klassenrennen</b><span id="hJoinS">Mit dem Code der Lehrperson gegen die ganze Klasse fahren</span></button>
         <button class="big" id="hSolo"><b>Alleine üben</b><span id="hSoloS">Gegen drei Computer-Gespanne</span></button>
       </div>
-      <div class="tl"><button class="link" id="hTeach">Für Lehrpersonen</button></div>
+      <div class="tl"><button class="link" id="hBest">🏆 Ewige Bestenliste</button><button class="link" id="hTeach">Für Lehrpersonen</button></div>
+    </div></div>
+
+    <div class="ov" id="ewig" hidden><div class="card">
+      <h2>Ewige Bestenliste</h2>
+      <p>Die schnellsten Zeiten aus allen Klassenrennen. Von jedem Namen zählt die beste Zeit.</p>
+      <div class="seg ewseg" id="ewLaps"><button type="button" data-v="1">1 Runde</button><button type="button" data-v="2">2 Runden</button><button type="button" data-v="3">3 Runden</button></div>
+      <ol class="res ew" id="ewL"></ol>
+      <p class="err" id="ewErr" role="status"></p>
+      <div class="tl"><button class="link warn" id="ewClear" hidden>Diese Liste leeren</button></div>
+      <div class="row"><button type="button" id="ewBack">Zurück</button></div>
     </div></div>
 
     <div class="ov" id="join" hidden><div class="card"><form id="fJoin" autocomplete="off" novalidate>
@@ -253,6 +277,8 @@ input.namein.sm{font-size:17px;padding:6px 10px}
     <div class="tl"><button class="link" id="zNew">Neuen Code erstellen</button></div>
   </section>
   <section id="zLast" hidden><h3 id="zLastH">Letztes Rennen</h3><ol class="zres" id="zRes"></ol></section>
+  <section><h3 id="zBestH">Ewige Bestenliste</h3><ol class="ztop" id="zTop"></ol>
+    <div class="tl"><button class="link" id="zBest">Ganze Liste anzeigen und bearbeiten</button></div></section>
   <div class="tl"><button class="link" id="zOut">Zentrale auf diesem Gerät abmelden</button></div>
 </aside>
 </div>
@@ -549,7 +575,8 @@ function soloResult(){
 function fillRes(list){const ol=$('resL');ol.replaceChildren();list.forEach((r,i)=>{const li=document.createElement('li');if(r.me)li.className='me';
   const b=document.createElement('b');b.textContent=(i+1)+'.';const d=document.createElement('span');d.className='dot';d.style.background=r.c;
   const n=document.createElement('span');n.textContent=r.n;const t=document.createElement('span');t.className='t';t.textContent=r.m?fmt(r.m):(r.live?'noch unterwegs':'nicht im Ziel');
-  li.append(b,d,n,t);ol.append(li)})}
+  li.append(b,d,n);if(r.pb){const p=document.createElement('span');p.className='pb';p.textContent=r.b===1?'Rekord!':'Bestzeit';p.title='Neue Bestzeit in der ewigen Bestenliste';li.append(p)}
+  li.append(t);ol.append(li)})}
 function setRow(btns){const row=$('resRow');row.replaceChildren();btns.forEach(([t,fn,focus])=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;row.append(b);if(focus)setTimeout(()=>b.focus(),0)})}
 function hideRaceUi(){for(const id of['board','endBtn','touch','menuBtn'])$(id).hidden=true}
 function toHome(){if(ON.role==='player')closeRoom();hideRaceUi();newDemo();show(!TEACHER&&MODE==='off'?'locked':'home');showBest();homeUi()}
@@ -597,6 +624,9 @@ function fbNet(cfg){
     watchMode:cb=>db.ref('control/mode').on('value',s=>cb(s.val()),()=>cb(null)),
     getMode:()=>db.ref('control/mode').get().then(s=>s.val()),
     setMode:(m,pin)=>db.ref('control').set({mode:m,locked:m==='off',auth:String(pin)}),
+    /* Ewige Bestenliste: lesen dürfen alle, schreiben nur das Gerät mit der Lehrer-PIN (im selben Schreibvorgang wie «lehrer») */
+    watchBest:(cb,err)=>db.ref('bestzeiten').on('value',s=>cb(s.val()||{}),()=>err()),
+    saveBest:(upd,pin)=>db.ref().update({...upd,lehrer:{a:String(pin),t:firebase.database.ServerValue.TIMESTAMP}}),
     room(code){const r=db.ref('rooms/'+code),refs=[],L=(ref,ev,fn)=>{ref.on(ev,fn,()=>{});refs.push([ref,ev,fn])};
       return{code,
         read:()=>Promise.all([r.child('host').get(),r.child('p').get()]).then(([h,p])=>({host:h.val(),p:p.val()||{}})),
@@ -633,6 +663,9 @@ function localNet(){
     watchMode:cb=>{sub('control/mode',(p,v)=>cb(v));setTimeout(()=>cb(S.get('control/mode')??null),350)},
     getMode:()=>new Promise(r=>setTimeout(()=>r(S.get('control/mode')??null),350)),
     setMode:(m,pin)=>String(pin)==='falsch'?Promise.reject(Object.assign(new Error('PERMISSION_DENIED'),{code:'PERMISSION_DENIED'})):(put('control/mode',m),ok()),
+    watchBest:(cb,err)=>{const f=()=>{const m={};for(const[p,v]of S)if(p.startsWith('bestzeiten/')){const[,l,k]=p.split('/');if(l&&k)(m[l]||(m[l]={}))[k]=v}cb(m)};sub('bestzeiten/',f);setTimeout(f,350)},
+    saveBest:(upd,pin)=>{if(String(pin)==='falsch')return Promise.reject(Object.assign(new Error('PERMISSION_DENIED'),{code:'PERMISSION_DENIED'}));
+      for(const p in upd){if(upd[p]==null)drop(p);else put(p,upd[p])}return ok()},
     room(code){const R=code+'/',offs=[];
       const prof=()=>{const m={};for(const[p,v]of S)if(p.startsWith(R+'p/'))m[p.slice(R.length+2)]=v;return m};
       return{code,
@@ -674,7 +707,7 @@ function applyMode(v){
 function homeUi(){
   const ok=soloOk();$('hSolo').disabled=!ok;$('hSolo').classList.toggle('main',!ONLINE);
   $('hSoloS').textContent=ok?'Gegen drei Computer-Gespanne':(MODE===null?'Verbinde …':'Gerade nicht freigegeben');
-  $('hJoin').hidden=!ONLINE;$('hTeach').hidden=!ONLINE||TEACHER;
+  $('hJoin').hidden=!ONLINE;$('hTeach').hidden=!ONLINE||TEACHER;$('hBest').hidden=!ONLINE;
   const code=TEACHER&&ON.role==='host'&&ON.host&&ON.host.st==='lobby'?ON.code:'';
   $('hCodeLine').hidden=!code;$('hCodeNum').textContent=code;
   if(TEACHER){$('hJoinS').textContent=MODE==='off'?'Gerade gesperrt':'Selbst beim Klassenrennen mitfahren';$('hJoin').disabled=MODE==='off'||!code}
@@ -684,7 +717,7 @@ function homeUi(){
 const Z={busy:false,res:null,resCode:'',arm:'',armT:0,sig:'',tickT:0};
 const hostName=()=>{const n=normName(set.hostName);return n&&!nameProblem(n)?n:'Caesar'};
 function zenOn(){
-  if(TEACHER)return;TEACHER=true;document.body.classList.add('teacher');$('zen').hidden=false;$('zName').value=hostName();
+  if(TEACHER)return;TEACHER=true;document.body.classList.add('teacher');$('zen').hidden=false;$('zName').value=hostName();bestWatch();ewigUi();
   if(!$('locked').hidden||!$('pin').hidden||!$('join').hidden)show(G.mode==='home'?'home':null);
   if(ON.role==='player'){closeRoom();hideRaceUi();newDemo();show('home')}
   if(MODE&&MODE!=='off')zenCreate();zenUi();homeUi()}
@@ -732,6 +765,7 @@ function zenStart(){
 function zenEnd(){
   const h=ON.host;if(ON.role!=='host'||!isRun(h))return;
   const res=onlineOrder().map(o=>({i:o.id,n:o.n,t:o.t,m:o.done?+o.m.toFixed(2):0}));
+  bestSave(res,lapsOf(h));
   const end={...h,st:'end',open:false,res},old=ON.room;ON.host=end;old.setHost(end);
   Z.res=res;Z.resCode=ON.code;ON.inRace=false;
   setTimeout(()=>{try{old.remove()}catch(e){}if(ON.room===old){resetON();zenUi();homeUi()}},30000);
@@ -782,7 +816,8 @@ function zenUi(){
   $('zLast').hidden=!Z.res;
   if(Z.res&&$('zRes').dataset.code!==Z.resCode){$('zRes').dataset.code=Z.resCode;$('zLastH').textContent=`Letztes Rennen (Code ${Z.resCode})`;const ol=$('zRes');ol.replaceChildren();
     Z.res.forEach((r,i)=>{const li=document.createElement('li'),b=document.createElement('b'),d=document.createElement('span'),nm=document.createElement('span'),t=document.createElement('span');
-      b.textContent=(i+1)+'.';d.className='dot';d.style.background=TEAMS[clampTeam(r.t)].c;nm.textContent=cleanName(r.n);t.className='t';t.textContent=num(r.m)?fmt(num(r.m)):'nicht im Ziel';li.append(b,d,nm,t);ol.append(li)})}
+      b.textContent=(i+1)+'.';d.className='dot';d.style.background=TEAMS[clampTeam(r.t)].c;nm.textContent=cleanName(r.n);t.className='t';t.textContent=num(r.m)?fmt(num(r.m))+(r.pb?' ★':''):'nicht im Ziel';if(r.pb)t.title='Neue Bestzeit in der ewigen Bestenliste';li.append(b,d,nm,t);ol.append(li)})
+    if(Z.res.some(r=>r.pb)){const li=document.createElement('li');li.className='empty';li.style.border='0';li.style.color='#cfb6a3';li.textContent='★ neue Bestzeit in der ewigen Bestenliste';ol.append(li)}}
   if(G.mode==='class'&&G.st==='result'&&!$('result').hidden)$('resNote').textContent=room&&h.st==='lobby'?`Neuer Code für das nächste Rennen: ${ON.code}`:''}
 function zenKick(id){
   if(!id||ON.role!=='host'||!ON.room)return;
@@ -912,11 +947,71 @@ function showOnlineResult(h){
   const res=Array.isArray(h.res)?h.res.filter(r=>r&&typeof r==='object'):[],mine=ON.id?res.findIndex(r=>r.i===ON.id):-1,host=ON.role==='host';
   if(mine<0)$('resH').textContent=res.length&&num(res[0].m)?`${cleanName(res[0].n)} gewinnt!`:'Rennen beendet';
   else $('resH').textContent=mine===0&&num(res[0].m)?'Sieg! Du hast gewonnen!':`Platz ${mine+1} von ${res.length}`;
-  $('resP').textContent=mine>=0?(num(res[mine].m)?'Deine Zeit: '+fmt(num(res[mine].m)):'Du bist nicht ganz ins Ziel gekommen.'):'';
-  fillRes(res.map(r=>({n:cleanName(r.n)+(ON.id&&r.i===ON.id?' (du)':''),c:TEAMS[clampTeam(r.t)].c,m:num(r.m),me:!!ON.id&&r.i===ON.id,live:false})));
-  if(host){$('resNote').textContent='';setRow([['Weiter',teacherAfter,true]])}
-  else{$('resNote').textContent='Für das nächste Rennen gibt es einen neuen Code.';setRow([['Neuen Code eingeben',newCode,true],['Zum Menü',toHome]])}
+  const me=mine>=0?res[mine]:null,rk=me?num(me.b):0;
+  let p=me?(num(me.m)?'Deine Zeit: '+fmt(num(me.m)):'Du bist nicht ganz ins Ziel gekommen.'):'';
+  if(me&&me.pb&&num(me.m))p+=rk===1?' – neuer Rekord! Platz 1 in der ewigen Bestenliste.':rk?` – neue Bestzeit! Platz ${rk} in der ewigen Bestenliste.`:' – neue Bestzeit!';
+  $('resP').textContent=p;
+  fillRes(res.map(r=>({n:cleanName(r.n)+(ON.id&&r.i===ON.id?' (du)':''),c:TEAMS[clampTeam(r.t)].c,m:num(r.m),me:!!ON.id&&r.i===ON.id,live:false,pb:!!r.pb&&num(r.m)>0,b:num(r.b)})));
+  const L=lapsOf(h),ew=()=>openEwig(L);
+  if(host){$('resNote').textContent='';setRow([['Weiter',teacherAfter,true],['🏆 Ewige Bestenliste',ew]])}
+  else{$('resNote').textContent='Für das nächste Rennen gibt es einen neuen Code.';setRow([['Neuen Code eingeben',newCode,true],['🏆 Bestenliste',ew],['Zum Menü',toHome]])}
   hideRaceUi();show('result');zenUi()}
+
+/* ---------- Ewige Bestenliste: von jedem Namen die beste Zeit aus allen Klassenrennen, getrennt nach Runden ---------- */
+const BEST={data:null,on:false,err:false,laps:2,back:null,arm:'',armT:0,sig:''};
+const bestKey=n=>cleanName(n).toLocaleLowerCase('de-CH').replace(/[.#$\[\]\/]/g,'_').trim().slice(0,20)||'_';
+const dateTxt=d=>d?new Date(d).toLocaleDateString('de-CH',{day:'numeric',month:'numeric',year:'2-digit'}):'';
+function bestList(l){const o=BEST.data&&BEST.data['r'+l];if(!o||typeof o!=='object')return[];
+  return Object.entries(o).filter(([,e])=>e&&typeof e==='object'&&num(e.m)>0).map(([k,e])=>({k,n:cleanName(e.n),m:num(e.m),d:num(e.d)})).sort((a,b)=>a.m-b.m||a.d-b.d)}
+async function bestWatch(){
+  if(BEST.on||!ONLINE)return;BEST.on=true;
+  try{const net=await getNet();net.watchBest(v=>{BEST.err=false;BEST.data=v&&typeof v==='object'?v:{};ewigUi()},()=>{BEST.on=false;BEST.err=true;ewigUi()})}
+  catch(e){BEST.on=false;BEST.err=true;ewigUi()}}
+/* Am Ende eines Klassenrennens (nur auf dem Gerät der Lehrperson): neue Bestzeiten eintragen und in der Rangliste markieren */
+function bestSave(res,L){
+  if(!ON.net)return;
+  if(!BEST.data){if(res.some(r=>r.m>0))$('zErr').textContent='Die Bestenliste war nicht erreichbar – die Zeiten dieses Rennens wurden nicht eingetragen.';bestWatch();return}
+  const by=new Map(bestList(L).map(e=>[e.k,e])),upd={},now=Date.now();
+  for(const r of res){if(!(r.m>0))continue;const k=bestKey(r.n),o=by.get(k);if(o&&o.m<=r.m)continue;
+    upd[`bestzeiten/r${L}/${k}`]={n:cleanName(r.n),m:r.m,d:ON.net.ts()};by.set(k,{k,m:r.m,d:now,r});r.pb=1}
+  const ks=Object.keys(upd);if(!ks.length)return;
+  [...by.values()].sort((a,b)=>a.m-b.m||a.d-b.d).forEach((e,i)=>{if(e.r)e.r.b=i+1});
+  later(ON.net.saveBest(upd,keep(PINK)),15000).catch(e=>{$('zErr').textContent=denied(e)?'Neue Bestzeiten nicht gespeichert: Die gespeicherte PIN stimmt nicht mehr.':'Neue Bestzeiten noch nicht gespeichert – keine Verbindung.'})}
+function openEwig(l){
+  if($('ewig').hidden)BEST.back=OVS.find(o=>o!=='ewig'&&!$(o).hidden)||null;
+  BEST.laps=[1,2,3].includes(l)?l:set.laps;BEST.arm='';BEST.sig='';$('ewErr').textContent='';bestWatch();show('ewig');ewigUi()}
+function closeEwig(){BEST.arm='';clearTimeout(BEST.armT);
+  let b=BEST.back;BEST.back=null;
+  if(b==='result'&&G.st!=='result')b=null;
+  if(b==='locked'||(!TEACHER&&MODE==='off'&&G.mode==='home'))show('locked');else if(b)show(b);else show(G.mode==='home'?'home':null)}
+function ewigUi(){
+  /* kleine Übersicht in der Zentrale */
+  if(TEACHER){const l=set.laps,top=bestList(l).slice(0,3),ol=$('zTop');$('zBestH').textContent=`Ewige Bestenliste · ${l} ${l>1?'Runden':'Runde'}`;
+    const sig=JSON.stringify([l,top,!!BEST.data,BEST.err]);
+    if(sig!==ol.dataset.sig){ol.dataset.sig=sig;ol.replaceChildren();
+      if(!top.length){const li=document.createElement('li');li.className='empty';li.textContent=BEST.data?'Noch keine Zeiten.':BEST.err?'Gerade nicht erreichbar.':'Lade …';ol.append(li)}
+      top.forEach((e,i)=>{const li=document.createElement('li'),b=document.createElement('b'),nm=document.createElement('span'),t=document.createElement('span');b.textContent=(i+1)+'.';nm.textContent=e.n;t.className='t';t.textContent=fmt(e.m);li.append(b,nm,t);ol.append(li)})}}
+  if($('ewig').hidden)return;
+  const l=BEST.laps,list=bestList(l),ol=$('ewL'),mine=!TEACHER&&set.name?set.name:TEACHER&&set.hostPlays?hostName():'';
+  for(const b of $('ewLaps').querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.dataset.v===l));
+  const sig=JSON.stringify([l,list,BEST.arm,TEACHER,mine,!!BEST.data,BEST.err]);if(sig===BEST.sig)return;BEST.sig=sig;ol.replaceChildren();
+  if(!list.length){const li=document.createElement('li');li.className='empty';
+    li.textContent=BEST.data?`Noch keine Zeiten mit ${l} ${l>1?'Runden':'Runde'}. Fahrt ein Klassenrennen!`:BEST.err?'Die Bestenliste ist gerade nicht erreichbar.':'Lade die Bestenliste …';ol.append(li)}
+  list.forEach((e,i)=>{const li=document.createElement('li'),b=document.createElement('b'),nm=document.createElement('span'),dt=document.createElement('span'),t=document.createElement('span');
+    if(mine&&sameName(e.n,cleanName(mine)))li.className='me';
+    b.textContent=(i+1)+'.';nm.className='nm';nm.textContent=e.n;dt.className='dt';dt.textContent=dateTxt(e.d);t.className='t';t.textContent=fmt(e.m);li.append(b,nm,dt,t);
+    if(TEACHER){const x=document.createElement('button');x.type='button';x.className='x';x.dataset.k=e.k;x.setAttribute('aria-label',e.n+' aus der Bestenliste löschen');x.title='Aus der Bestenliste löschen';
+      if(BEST.arm===e.k){x.dataset.armed='1';x.textContent='Löschen?'}else x.textContent='✕';li.append(x)}
+    ol.append(li)});
+  const c=$('ewClear');c.hidden=!TEACHER||!list.length;
+  if(BEST.arm==='*'){c.dataset.armed='1';c.textContent=`Wirklich alle Zeiten mit ${l} ${l>1?'Runden':'Runde'} löschen? Nochmals klicken.`}else{delete c.dataset.armed;c.textContent='Diese Liste leeren'}}
+async function ewigDel(k){
+  if(!TEACHER||!k)return;
+  if(BEST.arm!==k){BEST.arm=k;clearTimeout(BEST.armT);BEST.armT=setTimeout(()=>{BEST.arm='';ewigUi()},4000);ewigUi();return}
+  BEST.arm='';clearTimeout(BEST.armT);const l=BEST.laps;
+  try{const net=await getNet();await later(net.saveBest(k==='*'?{['bestzeiten/r'+l]:null}:{[`bestzeiten/r${l}/${k}`]:null},keep(PINK)),10000);$('ewErr').textContent=''}
+  catch(e){$('ewErr').textContent=denied(e)?'Löschen nicht möglich: Die gespeicherte PIN stimmt nicht mehr.':'Konnte nicht löschen – keine Verbindung.'}
+  ewigUi()}
 
 /* ---------- Ablauf pro Bild ---------- */
 function update(dt){
@@ -1103,12 +1198,12 @@ const sndBtn=()=>{$('snd').textContent=sound?'Ton an':'Ton aus';$('snd').setAttr
   $('musH').querySelector('span').textContent=music&&sound?'Musik an':'Musik aus';$('musH').setAttribute('aria-pressed',String(music&&sound));$('musH').disabled=!sound};
 
 /* ---------- Bedienung ---------- */
-const OVS=['home','join','wait','solo','result','pause','msg','locked','pin'];
+const OVS=['home','join','wait','solo','result','pause','msg','locked','pin','ewig'];
 function show(id){for(const o of OVS)$(o).hidden=o!==id;const f=id&&id!=='join'&&$(id).querySelector('input,.go:not(:disabled)');if(f&&!coarse)setTimeout(()=>f.focus(),30)}
 const coarse=matchMedia('(pointer:coarse)').matches;
 function seg(id,key,after){const el=$(id),sync=()=>{for(const b of el.querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.dataset.v===set[key]))};
   el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;set[key]=+b.dataset.v;saveSet();syncAll();if(after)after()});return sync}
-const syncs=[seg('optLaps','laps',showBest),seg('optLaps2','laps',showBest),seg('optAi','ai')];
+const syncs=[seg('optLaps','laps',()=>{showBest();ewigUi()}),seg('optLaps2','laps',()=>{showBest();ewigUi()}),seg('optAi','ai')];
 function syncAll(){syncs.forEach(f=>f())}syncAll();
 $('hJoin').onclick=openJoin;$('hSolo').onclick=()=>{if(soloOk())show('solo')};$('hTeach').onclick=()=>askPin('');
 $('fJoin').onsubmit=joinSubmit;$('bJ').onclick=()=>show('home');
@@ -1122,6 +1217,10 @@ $('zStart').onclick=zenStart;$('zEnd').onclick=zenEnd;$('zNew').onclick=zenNew;$
 $('zPlay').onchange=e=>{set.hostPlays=e.target.checked?1:0;saveSet();zenSyncMe();if(!set.hostPlays&&G.mode==='class'&&G.st==='lobby')toHome();zenUi();if(G.mode==='class'&&G.st==='lobby')waitUi()};
 $('zName').addEventListener('change',e=>{const n=normName(e.target.value),bad=nameProblem(n);if(bad){$('zErr').textContent=bad;e.target.value=hostName();return}
   $('zErr').textContent='';e.target.value=n;set.hostName=n;saveSet();zenSyncMe();if(G.mode==='class'&&G.st==='lobby')waitUi()});
+$('hBest').onclick=()=>openEwig(set.laps);$('zBest').onclick=()=>openEwig(set.laps);$('ewBack').onclick=closeEwig;$('ewClear').onclick=()=>ewigDel('*');
+$('ewLaps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;BEST.laps=+b.dataset.v;BEST.arm='';$('ewErr').textContent='';ewigUi()});
+$('ewL').addEventListener('pointerdown',e=>{const b=e.target.closest('button.x');if(b){e.preventDefault();ewigDel(b.dataset.k)}});
+$('ewL').addEventListener('click',e=>{const b=e.target.closest('button.x');if(b&&e.detail===0)ewigDel(b.dataset.k)});
 $('zList').addEventListener('pointerdown',e=>{const b=e.target.closest('button.x');if(b){e.preventDefault();zenKick(b.dataset.id)}});
 $('zList').addEventListener('click',e=>{const b=e.target.closest('button.x');if(b&&e.detail===0)zenKick(b.dataset.id)});
 $('snd').onclick=()=>{sound=!sound;store('wagenrennen-ton',sound?'1':'0');if(audio())master.gain.setTargetAtTime(sound?1:0,AC.currentTime,.05);sndBtn()};
@@ -1153,6 +1252,7 @@ $('f2').onsubmit=async e=>{e.preventDefault();const pin=$('pinIn').value.trim();
   catch(err){$('pinErr').textContent=err&&err.message==='setup'?'Das Klassenrennen ist auf dieser Seite nicht eingerichtet.':denied(err)?'Die PIN stimmt nicht.':'Keine Verbindung. Versuch es gleich nochmal.'}};
 $('pinBack').onclick=()=>show(!TEACHER&&MODE==='off'?'locked':'home');$('pinLink').onclick=()=>askPin('');
 
+if(LOCAL)window.__wr={G,ON,BEST,Z,set};
 initWorld();if(document.fonts)document.fonts.ready.then(()=>{drawOverview();miniCv=null;tiles.clear()});
 newDemo();showBest();homeUi();
 if(/^#\d{4}$/.test(location.hash))$('codeIn').value=location.hash.slice(1);
