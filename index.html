@@ -616,6 +616,7 @@ function getNet(){
   netP.catch(()=>{netP=null});return netP}
 function netError(e){if(e&&e.message==='setup')showMsg('Noch nicht eingerichtet','Das Klassenrennen ist auf dieser Seite noch nicht eingerichtet. «Alleine üben» funktioniert trotzdem.');
   else showMsg('Keine Verbindung','Der Online-Dienst ist gerade nicht erreichbar. Prüfe die Internetverbindung oder versuche es gleich nochmal.')}
+const pinProof=pin=>({['lehrer/'+(/^[A-Za-z0-9_-]{1,40}$/.test(String(pin))?String(pin):'ungueltig')]:firebase.database.ServerValue.TIMESTAMP});
 function fbNet(cfg){
   if(!firebase.apps.length)firebase.initializeApp(cfg);const db=firebase.database();let off=0;
   db.ref('.info/serverTimeOffset').on('value',s=>{off=num(s.val())});
@@ -623,10 +624,12 @@ function fbNet(cfg){
     conn:cb=>db.ref('.info/connected').on('value',s=>cb(!!s.val())),
     watchMode:cb=>db.ref('control/mode').on('value',s=>cb(s.val()),()=>cb(null)),
     getMode:()=>db.ref('control/mode').get().then(s=>s.val()),
-    setMode:(m,pin)=>db.ref('control').set({mode:m,locked:m==='off',auth:String(pin)}),
-    /* Ewige Bestenliste: lesen dürfen alle, schreiben nur das Gerät mit der Lehrer-PIN (im selben Schreibvorgang wie «lehrer») */
+    /* Lehrer-Rechte: Jeder Schreibvorgang der Lehrperson setzt im selben Zug «lehrer/<PIN>» auf die Serverzeit.
+       Die Regeln lassen das nur mit der richtigen PIN zu; gespeichert wird die PIN nirgends lesbar. */
+    setMode:(m,pin)=>db.ref().update({control:{mode:m,locked:m==='off'},...pinProof(pin)}),
+    /* Ewige Bestenliste: lesen dürfen alle, schreiben nur die Lehrperson */
     watchBest:(cb,err)=>db.ref('bestzeiten').on('value',s=>cb(s.val()||{}),()=>err()),
-    saveBest:(upd,pin)=>db.ref().update({...upd,lehrer:{a:String(pin),t:firebase.database.ServerValue.TIMESTAMP}}),
+    saveBest:(upd,pin)=>db.ref().update({...upd,...pinProof(pin)}),
     room(code){const r=db.ref('rooms/'+code),refs=[],L=(ref,ev,fn)=>{ref.on(ev,fn,()=>{});refs.push([ref,ev,fn])};
       return{code,
         read:()=>Promise.all([r.child('host').get(),r.child('p').get()]).then(([h,p])=>({host:h.val(),p:p.val()||{}})),
